@@ -1,1 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#121212">
+  <title>Weekly Planner</title>
+  <style>
+    :root {
+      --bg: #121212; --card-bg: #1e1e2e; --text: #e0e0e0;
+      --accent: #bb86fc;
+      --accent-bg: rgba(187,134,252,0.10);
+      --selection: #bb86fc;
+      --selection-bg: rgba(187,134,252,0.16);
+      --border: #2d2d3d; --muted: #a0a0b0; --danger: #ff4d6d;
+      --note-text-size: 15px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { 
+      min-height: 100%; 
+      background: var(--bg); 
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif; 
+      overflow-x: hidden; 
+      width: 100%;
+    }
+    body {
+      display: flex; justify-content: center; align-items: flex-start;
+      padding: 1rem;
+      padding-top: calc(1rem + env(safe-area-inset-top));
+      padding-bottom: calc(100px + env(safe-area-inset-bottom));
+    }
+    .app {
+      background: var(--card-bg); border-radius: 16px; padding: 1.25rem;
+      width: 100%; max-width: 400px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      border: 1px solid var(--border);
+    }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .title-wrap { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex-wrap: wrap; }
+    .header h1 { font-size: 1.15rem; color: var(--accent); }
+    .streak {
+      font-size: 0.68rem; background: var(--accent-bg); color: var(--accent);
+      padding: 2px 8px; border-radius: 10px; font-weight: 600; display: none; white-space: nowrap;
+    }
+    .streak.show { display: inline-block; }
+    .nav { display: flex; gap: 0.4rem; flex-shrink: 0; }
+    .nav button {
+      background: var(--accent); color: #000; border: none; border-radius: 8px;
+      padding: 0.4rem 0.7rem; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    }
+    .week-range { text-align: center; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.9rem; }
+    .section { margin: 0.8rem 0; }
+    .section-label {
+      font-size: 0.68rem; color: var(--muted); text-transform: uppercase;
+      letter-spacing: 0.06em; margin-bottom: 0.3rem;
+    }
+    textarea.auto-grow, #noteInput {
+      width: 100%; max-width: 100%; min-height: 44px; background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+      padding: 0.7rem; font-family: inherit; font-size: var(--note-text-size);
+      resize: none; overflow: hidden; outline: none; display: block; line-height: 1.4;
+      word-wrap: break-word;
+    }
+    textarea.auto-grow:focus, #noteInput:focus { border-color: var(--accent); }
+    #noteInput { min-height: 100px; }
+    .day-list { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.5rem; }
+    .day-row {
+      display: flex; justify-content: space-between; align-items: flex-start; 
+      padding: 0.55rem 0.75rem; border-radius: 8px;
+      background: rgba(255,255,255,0.03);
+      border-left: 4px solid transparent;
+      transition: background 0.12s ease, box-shadow 0.12s ease;
+      gap: 0.5rem; position: relative;
+    }
+    .day-row.today { background: var(--accent-bg); }
+    .day-row.today::before {
+      content: ""; position: absolute; left: -4px; top: 0; bottom: 0; width: 4px;
+      background: var(--accent); border-radius: 4px;
+      animation: glow 2.4s ease-in-out infinite;
+    }
+    @keyframes glow {
+      0%, 100% { box-shadow: 0 0 2px 0 var(--accent); opacity: 0.55; }
+      50% { box-shadow: 0 0 12px 2px var(--accent); opacity: 1; }
+    }
+    .day-row.selected { background: var(--selection-bg); box-shadow: inset 0 0 0 1.5px var(--selection); }
+    .emoji-row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .emoji-btn { 
+      background: rgba(255,255,255,0.05); border: 1.5px solid transparent; 
+      border-radius: 8px; font-size: 1.2rem; padding: 4px 8px; cursor: pointer; 
+      transition: 0.15s; line-height: 1; 
+    }
+    .emoji-btn.active { background: var(--accent-bg); border-color: var(--accent); transform: scale(1.1); }
+    .day-left {
+      display: flex; flex-direction: column; min-width: 0; flex: 1;
+      cursor: pointer; padding: 0.15rem 0; border-radius: 6px;
+    }
+    .day-left:hover, .day-left:active { background: rgba(255,255,255,0.04); }
+    .day-name { font-weight: 500; font-size: 0.95rem; }
+    .note-preview {
+      font-size: var(--note-text-size); 
+      color: var(--muted);
+      white-space: pre-wrap; 
+      word-wrap: break-word; 
+      margin-top: 2px;
+    }
+    .note-preview.has-note::before { content: "✎ "; color: var(--accent); }
+    .day-date {
+      color: #b0b0c0; font-size: 0.9rem; flex-shrink: 0;
+      padding: 0.35rem 0.55rem; border-radius: 6px; cursor: pointer; user-select: none;
+      margin-top: 2px; 
+    }
+    .day-date:hover, .day-date:active { background: rgba(255,255,255,0.07); }
+    
+    .settings {
+      margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 0.8rem;
+    }
+    .settings-row { display: flex; align-items: center; gap: 0.5rem; }
+    .settings-label { font-size: 0.8rem; color: var(--muted); width: 70px; flex-shrink: 0; }
+    .presets { display: flex; gap: 6px; flex: 1; }
+    .preset {
+      width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; flex-shrink: 0; padding: 0;
+    }
+    .preset.active { border-color: #fff; }
+    .settings input[type="color"] {
+      background: none; border: 1px solid var(--border); border-radius: 8px;
+      width: 34px; height: 30px; cursor: pointer; padding: 2px; flex-shrink: 0;
+    }
+    
+    .slider-wrap { position: relative; flex: 1; display: flex; align-items: center; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 6px;
+      background: rgba(255,255,255,0.1); border-radius: 4px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 18px; height: 18px;
+      border-radius: 50%; background: var(--accent); cursor: pointer;
+      box-shadow: 0 0 4px rgba(0,0,0,0.5);
+    }
+    .slider-marker {
+      position: absolute; left: 41.6%; width: 2px; height: 12px; 
+      background: #fff; border-radius: 2px; pointer-events: none; opacity: 0.4;
+    }
 
+    .search { position: relative; margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }
+    #searchInput {
+      width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); padding: 0.65rem 0.75rem;
+      font-family: inherit; font-size: 0.92rem; outline: none;
+    }
+    #searchInput:focus { border-color: var(--accent); }
+    .search-results {
+      position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 8px;
+      max-height: 280px; overflow-y: auto;
+      background: var(--card-bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 6px; display: none; flex-direction: column; gap: 4px;
+      z-index: 20; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    }
+    .search-results.show { display: flex; }
+    .result {
+      background: rgba(255,255,255,0.04); border-radius: 8px; padding: 0.55rem 0.7rem;
+      font-size: 0.82rem; cursor: pointer; border-left: 3px solid var(--accent);
+    }
+    .result:hover { background: rgba(255,255,255,0.08); }
+    .result-head { font-weight: 600; font-size: 0.76rem; color: var(--accent); margin-bottom: 2px; }
+    .result-snippet { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .result-snippet mark { background: var(--accent); color: #000; border-radius: 3px; padding: 0 2px; }
+    .today-pill {
+      position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+      background: var(--accent); color: #000; border: none; border-radius: 24px;
+      padding: 0.6rem 1rem; font-weight: 700; font-size: 0.85rem; cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.5); display: none; z-index: 50;
+    }
+    .today-pill.show { display: block; }
+    .toast {
+      position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top));
+      transform: translate(-50%, -16px); background: #2d2d3d; color: var(--text);
+      padding: 0.55rem 1rem; border-radius: 20px; font-size: 0.82rem; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+      z-index: 300; border: 1px solid var(--border); white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      display: none; align-items: flex-end; justify-content: center;
+      z-index: 100; padding: 1rem; padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card-bg); border-radius: 16px; width: 100%; max-width: 400px;
+      padding: 1.25rem; border: 1px solid var(--border); animation: slideUp 0.18s ease-out;
+    }
+    @keyframes slideUp { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .modal h3 { color: var(--accent); font-size: 1rem; margin-bottom: 0.75rem; }
+    .modal-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+    .modal-actions button {
+      flex: 1; padding: 0.65rem; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem;
+    }
+    .btn-save { background: var(--accent); color: #000; }
+    .btn-delete { background: var(--danger); color: #fff; }
+    .btn-delete:disabled { opacity: 0.35; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="title-wrap">
+        <h1>Weekly Planner</h1>
+        <span id="streakBadge" class="streak"></span>
+      </div>
+      <div class="nav">
+        <button id="prevWeek">←</button>
+        <button id="nextWeek">→</button>
+      </div>
+    </div>
+    <div class="week-range" id="weekRange"></div>
+    <div class="section">
+      <div class="section-label">Notes</div>
+      <textarea id="topnotes" class="auto-grow" rows="2" placeholder="Write anything here..."></textarea>
+    </div>
+    <div class="day-list" id="dayList"></div>
+    <div class="section">
+      <div class="section-label">Quick Notes</div>
+      <textarea id="freeform" class="auto-grow" rows="2" placeholder="Write anything here..."></textarea>
+    </div>
+    <div class="settings">
+      <div class="settings-row">
+        <span class="settings-label">Accent</span>
+        <div class="presets" id="accentPresets"></div>
+        <input type="color" id="accentColor" value="#bb86fc">
+      </div>
+      <div class="settings-row">
+        <span class="settings-label">Selection</span>
+        <div class="presets" id="selectionPresets"></div>
+        <input type="color" id="selectionColor" value="#bb86fc">
+      </div>
+      <div class="settings-row">
+        <span class="settings-label">Text Size</span>
+        <div class="slider-wrap">
+          <input type="range" id="textSizeSlider" min="10" max="22" value="15">
+          <div class="slider-marker" title="Default Size"></div>
+        </div>
+        <span id="textSizeVal" style="font-size: 0.8rem; color: var(--accent); width: 25px; text-align: right; font-weight: bold;">15</span>
+      </div>
+    </div>
+    <div class="search">
+      <div id="searchResults" class="search-results"></div>
+      <input id="searchInput" placeholder="Search notes...">
+    </div>
+  </div>
+  <button id="todayPill" class="today-pill">Today</button>
+  <div id="toast" class="toast">Saved ✓</div>
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <h3 id="modalTitle">Note</h3>
+      <div class="emoji-row" id="emojiRow"></div>
+      <textarea id="noteInput" placeholder="Write a note for this day..."></textarea>
+      <div class="modal-actions">
+        <button class="btn-delete" id="btnDelete">Delete</button>
+        <button class="btn-save" id="btnDone">Done</button>
+      </div>
+    </div>
+  </div>  <script>
+    const dayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const PRESETS = ['#bb86fc','#64b5f6','#4dd0e1','#f06292','#ffb74d','#81c784'];
+    const EMOJIS = ['😀','😐','😴','🔥','😔','🎉'];
+
+    let notes = {};
+    let moods = {};
+    try { 
+      notes = JSON.parse(localStorage.getItem('notes') || '{}') || {}; 
+      moods = JSON.parse(localStorage.getItem('moods') || '{}') || {}; 
+    } catch (e) { notes = {}; moods = {}; }
+
+    let accentHex = localStorage.getItem('accent') || '#bb86fc';
+    let selectionHex = localStorage.getItem('selection') || '#bb86fc';
+    let textSize = localStorage.getItem('textSize') || '15';
+
+    const now = new Date();
+    let currentDate = new Date(now.getFullYear(), 11, 1); 
+    let selectedKey = dateKey(new Date());
+    let editingKey = null;
+    let dirty = false;
+    let saveTimer = null;
+
+    function getMonday(d) {
+      const date = new Date(d);
+      const day = date.getDay();
+      const diff = date.getDate() - day + (day === 0 ? -6 : 1);
+      return new Date(date.setDate(diff));
+    }
+    function formatDate(date) { return `${date.getDate()} ${monthNames[date.getMonth()]}`; }
+    function dateKey(d) {
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+    function nameOf(d) {
+      const idx = d.getDay();
+      return dayNames[idx === 0 ? 6 : idx - 1];
+    }
+    function startOfDay(d) { const x = new Date(d); x.setHours(0,0,0,0); return x; }
+    function endOfDay(d) { const x = new Date(d); x.setHours(23,59,59,999); return x; }
+    function getWeekNumber(d) {
+      const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const dayNum = date.getUTCDay() || 7;
+      date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+      return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+    }
+
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const noteInput = document.getElementById('noteInput');
+    const topnotes = document.getElementById('topnotes');
+    const freeform = document.getElementById('freeform');
+    const searchInput = document.getElementById('searchInput');
+    const resultsEl = document.getElementById('searchResults');
+
+    let toastTimer;
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
+    }
+    
+    function autoGrow(el) {
+      el.style.height = '0px';
+      el.style.height = el.scrollHeight + 'px';
+    }
+    function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+    function hexToRgba(hex, a) {
+      let h = hex.replace('#','');
+      if (h.length === 3) h = h.split('').map(c => c + c).join('');
+      const n = parseInt(h, 16);
+      return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+    }
+
+    function applyAccent(hex) {
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--accent-bg', hexToRgba(hex, 0.10));
+      document.getElementById('accentColor').value = hex;
+      document.querySelectorAll('#accentPresets .preset').forEach(p =>
+        p.classList.toggle('active', p.dataset.hex.toLowerCase() === hex.toLowerCase()));
+    }
+    function setAccent(hex) { accentHex = hex; localStorage.setItem('accent', hex); applyAccent(hex); }
+
+    function applySelection(hex) {
+      document.documentElement.style.setProperty('--selection', hex);
+      document.documentElement.style.setProperty('--selection-bg', hexToRgba(hex, 0.16));
+      document.getElementById('selectionColor').value = hex;
+      document.querySelectorAll('#selectionPresets .preset').forEach(p =>
+        p.classList.toggle('active', p.dataset.hex.toLowerCase() === hex.toLowerCase()));
+    }
+    function setSelection(hex) { selectionHex = hex; localStorage.setItem('selection', hex); applySelection(hex); }
+
+    function buildPresets() {
+      const wrapA = document.getElementById('accentPresets');
+      const wrapS = document.getElementById('selectionPresets');
+      
+      PRESETS.forEach(hex => {
+        const bA = document.createElement('button');
+        bA.className = 'preset';
+        bA.style.background = hex;
+        bA.dataset.hex = hex;
+        bA.onclick = () => setAccent(hex);
+        wrapA.appendChild(bA);
+
+        const bS = document.createElement('button');
+        bS.className = 'preset';
+        bS.style.background = hex;
+        bS.dataset.hex = hex;
+        bS.onclick = () => setSelection(hex);
+        wrapS.appendChild(bS);
+      });
+    }
+
+    function buildEmojis() {
+      const row = document.getElementById('emojiRow');
+      EMOJIS.forEach(em => {
+        const b = document.createElement('button');
+        b.className = 'emoji-btn';
+        b.textContent = em;
+        b.type = 'button';
+        b.onclick = () => {
+          if (moods[editingKey] === em) delete moods[editingKey];
+          else moods[editingKey] = em;
+          localStorage.setItem('moods', JSON.stringify(moods));
+          updateEmojiUI();
+          render();
+        };
+        row.appendChild(b);
+      });
+    }
+    
+    function updateEmojiUI() {
+      document.querySelectorAll('.emoji-btn').forEach(b => {
+        b.classList.toggle('active', moods[editingKey] === b.textContent);
+      });
+    }
+
+    function computeStreak() {
+      let n = 0;
+      const d = new Date();
+      if (!notes[dateKey(d)]) d.setDate(d.getDate() - 1);
+      while (notes[dateKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+      return n;
+    }
+    function updateStreak() {
+      const n = computeStreak();
+      const el = document.getElementById('streakBadge');
+      if (n >= 1) { el.textContent = `🔥 ${n}-day streak`; el.classList.add('show'); }
+      else el.classList.remove('show');
+    }
+
+    function render() {
+      const monday = getMonday(currentDate);
+      const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+      const wn = getWeekNumber(monday);
+      document.getElementById('weekRange').textContent = `Week ${wn} · ${formatDate(monday)} – ${formatDate(sunday)}`;
+      updateStreak();
+
+      const list = document.getElementById('dayList');
+      list.innerHTML = '';
+      const today = new Date();
+
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday); d.setDate(monday.getDate() + i);
+        const key = dateKey(d);
+        const note = notes[key] || '';
+        const mood = moods[key] || '';
+
+        const row = document.createElement('div');
+        row.className = 'day-row' +
+          (d.toDateString() === today.toDateString() ? ' today' : '') +
+          (key === selectedKey ? ' selected' : '');
+        row.dataset.key = key;
+
+        const left = document.createElement('div');
+        left.className = 'day-left';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'day-name';
+        nameEl.textContent = dayNames[i] + (mood ? ` ${mood}` : '');
+        left.appendChild(nameEl);
+        if (note) {
+          const p = document.createElement('span');
+          p.className = 'note-preview has-note';
+          p.textContent = note;
+          left.appendChild(p);
+        }
+        left.addEventListener('click', () => openEditor(d));
+
+        const dateEl = document.createElement('span');
+        dateEl.className = 'day-date';
+        dateEl.textContent = formatDate(d);
+        dateEl.addEventListener('click', () => {
+          selectedKey = (selectedKey === key) ? null : key;
+          updateSelection();
+        });
+
+        row.appendChild(left);
+        row.appendChild(dateEl);
+        list.appendChild(row);
+      }
+
+      const inWeek = today >= startOfDay(monday) && today <= endOfDay(sunday);
+      document.getElementById('todayPill').classList.toggle('show', !inWeek);
+    }
+
+    function updateSelection() {
+      document.querySelectorAll('.day-row').forEach(row => {
+        row.classList.toggle('selected', row.dataset.key === selectedKey);
+      });
+    }
+
+    function openEditor(d) {
+      editingKey = dateKey(d);
+      dirty = false;
+      noteInput.value = notes[editingKey] || '';
+      document.getElementById('modalTitle').textContent = `${nameOf(d)} — ${formatDate(d)}`;
+      document.getElementById('btnDelete').disabled = !notes[editingKey];
+      updateEmojiUI();
+      modalBackdrop.classList.add('open');
+      setTimeout(() => { autoGrow(noteInput); noteInput.focus(); }, 100);
+    }
+
+    function commitNote(showToast) {
+      if (!editingKey || !dirty) return;
+      dirty = false;
+      const val = noteInput.value.trim();
+      if (val) notes[editingKey] = val; else delete notes[editingKey];
+      localStorage.setItem('notes', JSON.stringify(notes));
+      if (showToast !== false) toast('Saved ✓');
+      render();
+    }
+
+    function closeModal() {
+      clearTimeout(saveTimer);
+      commitNote(false);
+      modalBackdrop.classList.remove('open');
+      editingKey = null;
+    }
+
+    noteInput.addEventListener('input', () => {
+      dirty = true;
+      autoGrow(noteInput);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => commitNote(true), 450);
+    });
+
+    document.getElementById('btnDone').onclick = closeModal;
+    document.getElementById('btnDelete').onclick = () => {
+      if (!editingKey) return;
+      clearTimeout(saveTimer);
+      dirty = false;
+      delete notes[editingKey];
+      localStorage.setItem('notes', JSON.stringify(notes));
+      modalBackdrop.classList.remove('open');
+      editingKey = null;
+      toast('Deleted');
+      render();
+    };
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target.id === 'modalBackdrop') closeModal();
+    });
+
+    document.getElementById('prevWeek').onclick = () => { currentDate.setDate(currentDate.getDate() - 7); render(); };
+    document.getElementById('nextWeek').onclick = () => { currentDate.setDate(currentDate.getDate() + 7); render(); };
+    document.getElementById('todayPill').onclick = () => {
+      currentDate = new Date();
+      selectedKey = dateKey(new Date());
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    topnotes.value = localStorage.getItem('topnotes') || '';
+    freeform.value = localStorage.getItem('freeform') || '';
+    setTimeout(() => { autoGrow(topnotes); autoGrow(freeform); }, 50);
+
+    const saveTop = debounce(() => { localStorage.setItem('topnotes', topnotes.value); toast('Saved ✓'); }, 700);
+    const saveQuick = debounce(() => { localStorage.setItem('freeform', freeform.value); toast('Saved ✓'); }, 700);
+
+    topnotes.addEventListener('input', () => { autoGrow(topnotes); saveTop(); });
+    freeform.addEventListener('input', () => { autoGrow(freeform); saveQuick(); });
+    
+    const sizeSlider = document.getElementById('textSizeSlider');
+    const sizeValLabel = document.getElementById('textSizeVal');
+    
+    sizeSlider.value = textSize;
+    sizeValLabel.textContent = textSize;
+    document.documentElement.style.setProperty('--note-text-size', textSize + 'px');
+    
+    sizeSlider.addEventListener('input', (e) => {
+      const val = e.target.value;
+      sizeValLabel.textContent = val;
+      document.documentElement.style.setProperty('--note-text-size', val + 'px');
+      localStorage.setItem('textSize', val);
+      
+      setTimeout(() => { 
+        autoGrow(topnotes); 
+        autoGrow(freeform); 
+        if (modalBackdrop.classList.contains('open')) autoGrow(noteInput);
+      }, 50);
+    });
+
+    window.addEventListener('resize', () => { autoGrow(topnotes); autoGrow(freeform); });
+
+    buildPresets();
+    buildEmojis();
+    applyAccent(accentHex);
+    applySelection(selectionHex);
+    document.getElementById('accentColor').addEventListener('input', (e) => setAccent(e.target.value));
+    document.getElementById('selectionColor').addEventListener('input', (e) => setSelection(e.target.value));
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function snippetOf(text, q) {
+      const i = text.toLowerCase().indexOf(q);
+      const start = Math.max(0, i - 24);
+      const end = Math.min(text.length, i + q.length + 40);
+      return (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
+    }
+    function highlight(text, q) {
+      const i = text.toLowerCase().indexOf(q);
+      if (i === -1) return escapeHtml(text);
+      return escapeHtml(text.slice(0, i)) + '<mark>' + escapeHtml(text.slice(i, i + q.length)) + '</mark>' + escapeHtml(text.slice(i + q.length));
+    }
+
+    function renderSearch() {
+      const q = searchInput.value.trim();
+      if (!q) { resultsEl.innerHTML = ''; resultsEl.classList.remove('show'); return; }
+      const ql = q.toLowerCase();
+      const items = [];
+
+      Object.keys(notes).forEach(key => {
+        const text = notes[key];
+        if (!text || !text.toLowerCase().includes(ql)) return;
+        const [y, m, d] = key.split('-').map(Number);
+        items.push({ type: 'day', date: new Date(y, m - 1, d), text });
+      });
+      items.sort((a, b) => b.date - a.date);
+
+      const top = localStorage.getItem('topnotes') || '';
+      if (top.toLowerCase().includes(ql)) items.push({ type: 'general', text: top });
+      const quick = localStorage.getItem('freeform') || '';
+      if (quick.toLowerCase().includes(ql)) items.push({ type: 'quick', text: quick });
+
+      resultsEl.innerHTML = '';
+      if (!items.length) {
+        const d = document.createElement('div');
+        d.className = 'result';
+        d.style.cursor = 'default';
+        d.innerHTML = '<div class="result-snippet">No matches</div>';
+        resultsEl.appendChild(d);
+        resultsEl.classList.add('show');
+        return;
+      }
+
+      items.forEach(it => {
+        const div = document.createElement('div');
+        div.className = 'result';
+        let head;
+        if (it.type === 'day') head = `${nameOf(it.date)}, ${formatDate(it.date)}`;
+        else if (it.type === 'general') head = 'Notes (top)';
+        else head = 'Quick Notes';
+        div.innerHTML = `<div class="result-head">${head}</div>` +
+          `<div class="result-snippet">${highlight(snippetOf(it.text, ql), ql)}</div>`;
+        div.onclick = () => {
+          searchInput.value = '';
+          resultsEl.innerHTML = '';
+          resultsEl.classList.remove('show');
+          if (it.type === 'day') openEditor(it.date);
+          else {
+            const el = it.type === 'general' ? topnotes : freeform;
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => el.focus(), 300);
+          }
+        };
+        resultsEl.appendChild(div);
+      });
+      resultsEl.classList.add('show');
+    }
+    searchInput.addEventListener('input', renderSearch);
+
+    render();
+  </script>
+</body>
+</html>
